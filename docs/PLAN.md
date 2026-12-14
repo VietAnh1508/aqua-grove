@@ -1,17 +1,20 @@
-# Water Tree — project structure and milestone plan
+# Aqua grove — project structure and milestone plan
 
 ## Context
+
 `docs/SPEC.md` describes a water reminder PWA for a small group of friends. Each week you grow a tree, and drinks water it. Finished trees go into a forest. It has a Next.js client, a Supabase backend (Postgres + RLS, pg_cron, Edge Functions), Web Push, and Vietnamese and English text. The repo is empty apart from the spec. This plan sets up the project layout and a build order based on the spec's "MVP build order". Nothing from Phase 2, Phase 3 or "Maybe" gets built.
 
 ### Decisions made with you
+
 - **Join day is not evaluated.** The first evaluated day is the first full app day after joining. "No evaluated days when the week ends" means the seed is not planted and carries over to the next week.
 - **Comeback flag:** any day under 70% sets `comeback_ready`, even at stage 0. The flag lives on the tree row, so every new seed starts with it off.
 - **Bedtime reminder is one shot.** It's checked once, on the first 15-minute run at or after sleep − 60. If it's skipped then (snoozed, or a reminder in the last 30 min), there's no bedtime reminder that day. I'll also stop daytime reminders from sleep − 60 onward, so the two don't overlap. Tell me if you want that changed.
 - **Abuse guard:** Supabase's built-in per-IP limit on anonymous sign-ins (`config.toml`). No captcha.
 
 ## Project structure
+
 ```
-water-tree/
+aqua-grove/
 ├── docs/SPEC.md
 ├── src/
 │   ├── app/                     # App Router. No locale in the URL (locale comes from a cookie / profile)
@@ -42,11 +45,13 @@ water-tree/
 ```
 
 **Why the game module lives in `supabase/functions/_shared/game/`:** Supabase's docs say shared Edge Function code should go in `functions/_shared` and be imported by relative path. Code outside the `supabase/` folder isn't reliably bundled on deploy. Next.js imports the same files through a tsconfig alias `@game/*`. The module:
+
 - uses explicit `.ts` import extensions (Deno needs them; set `allowImportingTsExtensions` in tsconfig),
 - has no npm dependencies. Time zone maths uses `Intl.DateTimeFormat`, which works the same in Node, the browser and Deno,
 - takes `now` and all state as plain arguments and returns new state. No I/O and no clock reads, so it's fully testable.
 
 ### Game module API (draft)
+
 - `computeGoal(weightKg, activity)` → round to the nearest 100, clamp to 1,200–4,000
 - `appDate(instant, timeZone)` → `YYYY-MM-DD` with the 03:00 boundary. `weekStart(appDate)` → Monday
 - `cappedPct(intakeMl, goalMl)` → capped at 150. `capSingleLog(ml)` → at most 1,000
@@ -62,6 +67,7 @@ water-tree/
 
 **M0 — Scaffold + game rules (test-first).**
 `create-next-app` (TS strict, App Router, ESLint), Vitest, `supabase init`, `git init`, path alias, empty next-intl setup with `vi.json`/`en.json`. The complete game module with tests:
+
 - the example week 100,100,40,80,100,100,100 → 1,2,1,1,3,4,5 (planted at stage 5)
 - stage floor (0 with a −2 day) and ceiling (7 with a +2 day)
 - comeback flag set at stage 0, kept through hold days, cleared by a bonus day
@@ -88,12 +94,15 @@ water-tree/
 **M7 — Pause, dormancy, Settings.** Pause (paused days count as holds and send no reminders, at most 7 per month). Rules added to the game module with tests, plus a `pauses` table. Dormancy after 14 days with no drinks (no reminders, no planting, fresh seed on return). Settings: all onboarding inputs, language, reminders on/off, pause button, the warning about losing your data.
 
 ## Cross-cutting
+
 - Every table: `enable row level security` + policies with `user_id = auth.uid()`. Job writes use the service role. Types generated with `supabase gen types`.
 - Before using each library (next-intl, @supabase/ssr, web-push in Deno, pg_cron/pg_net) I'll check its current docs with Context7.
 - Commits at the end of each milestone, only after you've reviewed it.
 
 ## Verification
+
 - `npx vitest run` — game module tests (M0 onward), and they must stay green at every milestone.
 - `supabase start` + `supabase db reset` applies the migrations. RLS checked with a SQL test (user A can't read user B's rows).
 - M4/M5: `supabase functions serve` + call it with curl using a fake `now`, check `daily_results`/`trees`, and check that a push arrives in Chrome (localhost works for push).
 - UI: `npm run dev`, then go through onboarding → logging → offline logging (DevTools offline) → sync, in vi and en; check in the browser with screenshots.
+
